@@ -1,0 +1,17 @@
+[Unit]
+Description=QuickShare - Cross-device file sharing
+After=network.target
+
+[Service]
+Type=simple
+User=zhy
+WorkingDirectory=/home/zhy/quickshare
+ExecStart=/usr/bin/node server.js
+Restart=on-failure
+RestartSec=10
+StandardOutput=syslog
+StandardError=syslog
+SyslogIdentifier=quickshare
+
+[Install]
+WantedBy=multi-user.target

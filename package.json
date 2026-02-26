@@ -1,0 +1,25 @@
+{
+  "name": "octopus-light-share",
+  "version": "1.0.0",
+  "description": "Octopus Light Share (章鱼快传) - 轻量、易用的跨设备文字和文件快传工具",
+  "main": "server.js",
+  "scripts": {
+    "start": "node server.js"
+  },
+  "keywords": [
+    "file-sharing",
+    "cross-device",
+    "websocket",
+    "realtime",
+    "transfer"
+  ],
+  "author": "xiaozhangyu",
+  "license": "MIT",
+  "homepage": "https://xiaozhangyu.fun",
+  "dependencies": {
+    "express": "^4.18.2",
+    "multer": "^1.4.5-lts.1",
+    "sharp": "^0.34.5",
+    "socket.io": "^4.7.2"
+  }
+}

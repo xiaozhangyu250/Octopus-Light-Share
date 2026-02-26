@@ -1,0 +1,616 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Octopus Light Share - 章鱼快传</title>
+  <link rel="icon" href="/img/ols-logo.ico" type="image/x-icon">
+  <script src="/socket.io/socket.io.js"></script>
+  <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/highlight.js/11.9.0/styles/atom-one-dark.min.css">
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/highlight.js/11.9.0/highlight.min.js"></script>
+  <style>
+    *{margin:0;padding:0;box-sizing:border-box}
+    :root{
+      --primary:#6366f1;--primary-dark:#4f46e5;--primary-glow:rgba(99,102,241,0.25);
+      --secondary:#ec4899;--accent:#8b5cf6;
+      --bg-dark:#0a0a1a;--bg-card:rgba(255,255,255,0.03);--bg-card-solid:#12122a;
+      --bg-input:#0d0d20;--bg-hover:rgba(255,255,255,0.06);
+      --text:#e2e8f0;--text-muted:#64748b;
+      --border:rgba(255,255,255,0.08);--border-light:rgba(255,255,255,0.12);
+      --success:#10b981;--error:#ef4444;--glass:rgba(255,255,255,0.04);
+    }
+    html,body{height:100%}
+    body{font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,'Helvetica Neue',sans-serif;background:var(--bg-dark);color:var(--text);overflow:hidden}
+
+    .bg-animation{position:fixed;inset:0;z-index:-1;overflow:hidden}
+    .bg-orb{position:absolute;border-radius:50%;filter:blur(80px);animation:orbFloat 25s ease-in-out infinite}
+    .bg-orb:nth-child(1){width:600px;height:600px;background:rgba(99,102,241,0.12);top:-20%;right:-10%}
+    .bg-orb:nth-child(2){width:500px;height:500px;background:rgba(236,72,153,0.08);bottom:-15%;left:-10%;animation-delay:-8s}
+    .bg-orb:nth-child(3){width:400px;height:400px;background:rgba(139,92,246,0.06);top:40%;left:30%;animation-delay:-16s}
+    @keyframes orbFloat{0%,100%{transform:translate(0,0) scale(1)}25%{transform:translate(30px,-40px) scale(1.05)}50%{transform:translate(-20px,20px) scale(0.95)}75%{transform:translate(15px,30px) scale(1.02)}}
+
+    .container{width:100%;height:100vh;max-width:900px;margin:0 auto;padding:16px 24px;display:flex;flex-direction:column}
+    @media(min-width:1200px){.container{max-width:960px}}
+
+    header{text-align:center;padding:24px 0 16px;flex-shrink:0}
+    .logo{font-size:2rem;font-weight:800;letter-spacing:-0.02em;background:linear-gradient(135deg,#818cf8,var(--secondary),#c084fc);background-size:200% 200%;-webkit-background-clip:text;-webkit-text-fill-color:transparent;background-clip:text;animation:gradientShift 6s ease-in-out infinite}
+    @keyframes gradientShift{0%,100%{background-position:0% 50%}50%{background-position:100% 50%}}
+    .tagline{color:var(--text-muted);font-size:0.85rem;margin-top:4px}
+
+    .page{display:none;flex:1;min-height:0;animation:pageIn .4s cubic-bezier(.16,1,.3,1)}
+    .page.active{display:flex;flex-direction:column}
+    @keyframes pageIn{from{opacity:0;transform:translateY(16px) scale(.98)}to{opacity:1;transform:translateY(0) scale(1)}}
+
+    /* 首页 */
+    .choice-buttons{display:grid;grid-template-columns:1fr 1fr;gap:16px;margin-top:16px;max-width:600px;align-self:center;width:100%}
+    .choice-btn{display:flex;flex-direction:column;align-items:center;gap:16px;padding:36px 24px;background:var(--glass);backdrop-filter:blur(20px);border:1px solid var(--border);border-radius:20px;cursor:pointer;transition:all .4s cubic-bezier(.16,1,.3,1);position:relative;overflow:hidden}
+    .choice-btn::before{content:'';position:absolute;inset:0;background:radial-gradient(circle at 50% 0%,var(--primary-glow),transparent 70%);opacity:0;transition:opacity .4s}
+    .choice-btn:hover::before{opacity:1}
+    .choice-btn:hover{border-color:var(--border-light);transform:translateY(-4px);box-shadow:0 20px 60px rgba(0,0,0,.3),0 0 40px var(--primary-glow)}
+    .choice-btn .icon{width:64px;height:64px;display:flex;align-items:center;justify-content:center;border-radius:18px;font-size:1.8rem;position:relative;z-index:1}
+    .choice-btn.send .icon{background:linear-gradient(135deg,var(--primary),#818cf8);box-shadow:0 8px 24px rgba(99,102,241,.3)}
+    .choice-btn.receive .icon{background:linear-gradient(135deg,var(--secondary),#f472b6);box-shadow:0 8px 24px rgba(236,72,153,.3)}
+    .choice-btn .text{text-align:center;position:relative;z-index:1}
+    .choice-btn .text h3{font-size:1.1rem;margin-bottom:6px;color:var(--text)}
+    .choice-btn .text p{color:var(--text-muted);font-size:.82rem}
+
+    /* 动态码 */
+    .code-display{text-align:center;padding:30px 0;flex:1;display:flex;flex-direction:column;align-items:center;justify-content:center}
+    .code-box{display:inline-flex;gap:14px;padding:24px 32px;background:var(--glass);backdrop-filter:blur(20px);border:1px solid var(--border);border-radius:24px;margin:24px 0}
+    .code-digit{width:64px;height:84px;display:flex;align-items:center;justify-content:center;font-size:2.8rem;font-weight:800;color:#fff;background:linear-gradient(135deg,var(--primary),var(--accent));border-radius:14px;box-shadow:0 4px 20px rgba(99,102,241,.3)}
+    .timer{color:var(--text-muted);font-size:.85rem;display:flex;align-items:center;justify-content:center;gap:6px}
+    .timer-dot{width:8px;height:8px;border-radius:50%;background:var(--primary);animation:blink 1.5s infinite}
+    @keyframes blink{0%,100%{opacity:1}50%{opacity:.3}}
+    .status-text{margin-top:20px;padding:10px 24px;background:rgba(99,102,241,.08);border:1px solid rgba(99,102,241,.15);border-radius:30px;font-size:.85rem;color:var(--text-muted)}
+
+    /* 输入码 */
+    .code-input-container{text-align:center;padding:30px 0;flex:1;display:flex;flex-direction:column;align-items:center;justify-content:center}
+    .code-inputs{display:flex;justify-content:center;gap:14px;margin:30px 0}
+    .code-input{width:64px;height:84px;text-align:center;font-size:2.2rem;font-weight:700;background:var(--bg-input);border:2px solid var(--border);border-radius:14px;color:var(--text);outline:none;transition:all .3s cubic-bezier(.16,1,.3,1);caret-color:var(--primary)}
+    .code-input:focus{border-color:var(--primary);box-shadow:0 0 0 4px var(--primary-glow),0 0 30px var(--primary-glow);transform:scale(1.05)}
+    .join-btn{padding:14px 56px;font-size:.95rem;font-weight:600;background:linear-gradient(135deg,var(--primary),var(--accent));color:#fff;border:none;border-radius:14px;cursor:pointer;transition:all .3s cubic-bezier(.16,1,.3,1);box-shadow:0 4px 20px rgba(99,102,241,.3)}
+    .join-btn:hover:not(:disabled){transform:translateY(-2px);box-shadow:0 8px 30px rgba(99,102,241,.5)}
+    .join-btn:disabled{opacity:.4;cursor:not-allowed;box-shadow:none}
+
+    /* 聊天 */
+    .chat-container{flex:1;display:flex;flex-direction:column;background:var(--glass);backdrop-filter:blur(20px);border:1px solid var(--border);border-radius:20px;overflow:hidden;min-height:0;position:relative}
+    .chat-header{display:flex;align-items:center;justify-content:space-between;padding:14px 20px;border-bottom:1px solid var(--border);flex-shrink:0}
+    .connection-status{display:flex;align-items:center;gap:10px;font-size:.9rem}
+    .status-dot{width:9px;height:9px;border-radius:50%;background:var(--success);box-shadow:0 0 8px var(--success);animation:statusGlow 2s infinite}
+    @keyframes statusGlow{0%,100%{box-shadow:0 0 6px var(--success)}50%{box-shadow:0 0 14px var(--success)}}
+    .disconnect-btn{padding:7px 16px;font-size:.8rem;background:transparent;border:1px solid var(--border);color:var(--text-muted);border-radius:8px;cursor:pointer;transition:all .2s}
+    .disconnect-btn:hover{border-color:var(--error);color:var(--error);background:rgba(239,68,68,.08)}
+
+    /* 消息列表 */
+    .messages{flex:1;overflow-y:auto;padding:20px;display:flex;flex-direction:column;gap:10px;min-height:0;scroll-behavior:smooth}
+    .messages::-webkit-scrollbar{width:6px}
+    .messages::-webkit-scrollbar-track{background:transparent}
+    .messages::-webkit-scrollbar-thumb{background:var(--border);border-radius:3px}
+
+    .message-wrapper{display:flex;flex-direction:column;animation:msgIn .35s cubic-bezier(.16,1,.3,1)}
+    .message-wrapper.sent{align-items:flex-end}
+    .message-wrapper.received{align-items:flex-start}
+    @keyframes msgIn{from{opacity:0;transform:translateY(12px) scale(.96)}to{opacity:1;transform:translateY(0) scale(1)}}
+
+    .message{max-width:80%;position:relative;border-radius:16px;overflow-wrap:break-word;word-break:break-word}
+    .message-content{padding:12px 16px;white-space:pre-wrap;font-size:.92rem;line-height:1.6}
+    .message-wrapper.sent .message{background:linear-gradient(135deg,var(--primary),var(--primary-dark));border-bottom-right-radius:6px}
+    .message-wrapper.received .message{background:var(--bg-card-solid);border:1px solid var(--border);border-bottom-left-radius:6px}
+
+    /* 代码消息 */
+    .msg-code-block{border-radius:16px;overflow:hidden}
+    .msg-code-header{display:flex;align-items:center;justify-content:space-between;padding:8px 14px;background:rgba(0,0,0,.4);font-size:.75rem;color:var(--text-muted)}
+    .msg-code-lang{background:rgba(255,255,255,.08);padding:2px 8px;border-radius:4px;font-weight:600;text-transform:uppercase;font-size:.7rem;letter-spacing:.5px}
+    .msg-code-block pre{margin:0!important;padding:0!important;background:transparent!important}
+    .msg-code-block code.hljs{padding:14px 16px!important;background:rgba(0,0,0,.25)!important;font-size:.8rem!important;line-height:1.6!important;border-radius:0!important;font-family:'SF Mono','Fira Code','Cascadia Code','JetBrains Mono',Consolas,'Courier New',monospace!important}
+    .message-wrapper.sent .msg-code-block{background:rgba(0,0,0,.2)}
+    .message-wrapper.received .msg-code-block{background:var(--bg-card-solid);border:1px solid var(--border)}
+    .message-wrapper.received .msg-code-block .msg-code-header{background:rgba(0,0,0,.3)}
+
+    /* 复制按钮 */
+    .copy-btn{display:flex;align-items:center;gap:4px;padding:4px 10px;border-radius:6px;border:none;cursor:pointer;font-size:.72rem;opacity:0;transition:all .2s;background:rgba(255,255,255,.1);color:rgba(255,255,255,.7)}
+    .message-wrapper:hover .copy-btn{opacity:1}
+    .copy-btn:hover{background:rgba(255,255,255,.2);color:#fff}
+    .copy-btn.copied{opacity:1;color:var(--success)}
+    .msg-copy-btn{opacity:1;font-size:.72rem}
+
+    /* 文本消息内的复制 */
+    .text-msg-footer{display:flex;justify-content:flex-end;padding:2px 10px 8px}
+
+    /* 文件消息 */
+    .message.file-msg{display:flex;align-items:center;gap:12px;padding:14px 16px}
+    .file-icon-wrap{width:44px;height:44px;display:flex;align-items:center;justify-content:center;border-radius:12px;background:rgba(255,255,255,.1);font-size:1.3rem;flex-shrink:0}
+    .file-info{flex:1;min-width:0}
+    .file-name{font-weight:500;font-size:.9rem;word-break:break-all}
+    .file-size{font-size:.75rem;color:rgba(255,255,255,.5);margin-top:2px}
+    .message-wrapper.received .file-size{color:var(--text-muted)}
+    .download-btn{padding:8px 16px;background:rgba(255,255,255,.15);border:none;border-radius:8px;color:#fff;cursor:pointer;font-size:.82rem;transition:all .2s;flex-shrink:0}
+    .download-btn:hover{background:rgba(255,255,255,.25)}
+    .message-wrapper.received .download-btn{background:var(--primary)}
+    .message-wrapper.received .download-btn:hover{background:var(--primary-dark)}
+
+    /* ===== 输入区域 ===== */
+    .input-area{padding:12px 16px;border-top:1px solid var(--border);flex-shrink:0;display:flex;flex-direction:column;gap:8px;transition:all .3s}
+    .input-row{display:flex;gap:10px;align-items:flex-end}
+    .text-input{flex:1;padding:12px 18px;background:var(--bg-input);border:1px solid var(--border);border-radius:16px;color:var(--text);font-size:.92rem;font-family:inherit;line-height:1.5;outline:none;resize:none;max-height:160px;min-height:44px;transition:all .2s;overflow-wrap:break-word;word-break:break-word;white-space:pre-wrap}
+    .text-input:focus{border-color:var(--primary);box-shadow:0 0 0 3px var(--primary-glow)}
+    .action-buttons{display:flex;gap:6px;flex-shrink:0}
+    .action-btn{width:44px;height:44px;display:flex;align-items:center;justify-content:center;border-radius:12px;border:none;cursor:pointer;font-size:1.15rem;transition:all .2s}
+    .file-btn{background:var(--bg-input);border:1px solid var(--border)}
+    .file-btn:hover{border-color:var(--secondary);background:rgba(236,72,153,.1)}
+    .code-mode-btn{background:var(--bg-input);border:1px solid var(--border);font-size:.85rem;font-weight:700;font-family:'SF Mono',Consolas,monospace;color:var(--text-muted)}
+    .code-mode-btn:hover{border-color:var(--accent);background:rgba(139,92,246,.1);color:var(--accent)}
+    .code-mode-btn.active{background:rgba(139,92,246,.15);border-color:var(--accent);color:var(--accent);box-shadow:0 0 12px rgba(139,92,246,.2)}
+    .send-btn{background:linear-gradient(135deg,var(--primary),var(--accent));color:#fff;box-shadow:0 2px 12px rgba(99,102,241,.3)}
+    .send-btn:hover{transform:scale(1.05);box-shadow:0 4px 20px rgba(99,102,241,.5)}
+
+    /* ===== 代码编辑器模式 ===== */
+    .code-editor-panel{display:none;background:var(--bg-input);border:1px solid var(--border);border-radius:14px;overflow:hidden;animation:slideUp .3s cubic-bezier(.16,1,.3,1)}
+    .code-editor-panel.active{display:block}
+    @keyframes slideUp{from{opacity:0;transform:translateY(8px)}to{opacity:1;transform:translateY(0)}}
+
+    .editor-toolbar{display:flex;align-items:center;justify-content:space-between;padding:8px 12px;border-bottom:1px solid var(--border);background:rgba(0,0,0,.2)}
+    .editor-toolbar-left{display:flex;align-items:center;gap:8px}
+    .editor-toolbar-left label{font-size:.75rem;color:var(--text-muted);font-weight:500}
+    .lang-select{background:rgba(255,255,255,.06);border:1px solid var(--border);color:var(--text);padding:4px 8px;border-radius:6px;font-size:.78rem;outline:none;cursor:pointer;font-family:inherit}
+    .lang-select:focus{border-color:var(--primary)}
+    .lang-select option{background:var(--bg-card-solid);color:var(--text)}
+    .detected-lang{font-size:.72rem;color:var(--accent);padding:2px 8px;background:rgba(139,92,246,.1);border-radius:4px}
+    .editor-close{background:none;border:none;color:var(--text-muted);cursor:pointer;font-size:1.1rem;padding:4px;border-radius:4px;transition:all .2s;line-height:1}
+    .editor-close:hover{color:var(--error);background:rgba(239,68,68,.1)}
+
+    .code-textarea{width:100%;min-height:200px;max-height:50vh;padding:14px 16px;background:transparent;border:none;color:var(--text);font-family:'SF Mono','Fira Code','Cascadia Code','JetBrains Mono',Consolas,'Courier New',monospace;font-size:.85rem;line-height:1.6;outline:none;resize:vertical;tab-size:4;-moz-tab-size:4;white-space:pre;overflow-wrap:normal;word-break:normal}
+    .code-textarea::placeholder{color:var(--text-muted)}
+
+    .editor-preview{display:none;border-top:1px solid var(--border);max-height:40vh;overflow:auto}
+    .editor-preview.active{display:block}
+    .editor-preview pre{margin:0!important}
+    .editor-preview code.hljs{padding:14px 16px!important;background:transparent!important;font-size:.82rem!important;line-height:1.6!important}
+
+    .editor-footer{display:flex;align-items:center;justify-content:space-between;padding:8px 12px;border-top:1px solid var(--border);background:rgba(0,0,0,.15)}
+    .preview-toggle{display:flex;align-items:center;gap:6px;background:none;border:1px solid var(--border);color:var(--text-muted);padding:4px 10px;border-radius:6px;font-size:.75rem;cursor:pointer;transition:all .2s}
+    .preview-toggle:hover{border-color:var(--accent);color:var(--accent)}
+    .preview-toggle.active{background:rgba(139,92,246,.1);border-color:var(--accent);color:var(--accent)}
+    .editor-send-btn{padding:6px 20px;background:linear-gradient(135deg,var(--primary),var(--accent));color:#fff;border:none;border-radius:8px;font-size:.82rem;font-weight:600;cursor:pointer;transition:all .2s;box-shadow:0 2px 10px rgba(99,102,241,.3)}
+    .editor-send-btn:hover{transform:translateY(-1px);box-shadow:0 4px 16px rgba(99,102,241,.4)}
+
+    /* 返回 */
+    .back-btn{display:inline-flex;align-items:center;gap:6px;padding:8px 14px;background:transparent;border:1px solid var(--border);color:var(--text-muted);border-radius:10px;cursor:pointer;font-size:.85rem;transition:all .2s;margin-bottom:12px;flex-shrink:0}
+    .back-btn:hover{border-color:var(--border-light);color:var(--text);background:var(--bg-hover)}
+
+    /* Toast */
+    .toast{position:fixed;bottom:30px;left:50%;transform:translateX(-50%) translateY(80px);padding:12px 24px;background:var(--bg-card-solid);border:1px solid var(--border);border-radius:12px;font-size:.85rem;opacity:0;transition:all .4s cubic-bezier(.16,1,.3,1);z-index:1000;backdrop-filter:blur(20px)}
+    .toast.show{transform:translateX(-50%) translateY(0);opacity:1}
+    .toast.error{border-color:var(--error);color:var(--error)}
+    .toast.success{border-color:var(--success);color:var(--success)}
+
+    .empty-state{flex:1;display:flex;flex-direction:column;align-items:center;justify-content:center;color:var(--text-muted);padding:40px;gap:8px}
+    .empty-icon{font-size:2.5rem;opacity:.4}
+    .empty-state p{font-size:.85rem}
+
+    .upload-progress{position:fixed;top:20px;right:20px;padding:14px 18px;background:var(--bg-card-solid);border:1px solid var(--border);border-radius:12px;display:none;align-items:center;gap:12px;z-index:100;font-size:.85rem;backdrop-filter:blur(20px)}
+    .upload-progress.show{display:flex}
+    .progress-bar{width:100px;height:4px;background:var(--bg-input);border-radius:2px;overflow:hidden}
+    .progress-fill{height:100%;background:linear-gradient(90deg,var(--primary),var(--secondary));border-radius:2px;transition:width .3s}
+    #fileInput{display:none}
+
+    /* 拖拽上传遮罩 */
+    .drop-overlay{position:absolute;inset:0;background:rgba(99,102,241,.1);backdrop-filter:blur(4px);border:2px dashed var(--primary);border-radius:18px;display:none;align-items:center;justify-content:center;z-index:50;flex-direction:column;gap:10px;pointer-events:none}
+    .drop-overlay.active{display:flex}
+    .drop-overlay-icon{font-size:2.5rem;animation:dropBounce 1s ease-in-out infinite}
+    .drop-overlay-text{font-size:.9rem;color:var(--primary);font-weight:600}
+    .drop-overlay-hint{font-size:.75rem;color:var(--text-muted)}
+    @keyframes dropBounce{0%,100%{transform:translateY(0)}50%{transform:translateY(-8px)}}
+
+    /* 章鱼背景装饰 */
+    .octopus-bg{position:fixed;left:0;bottom:0;z-index:-1;pointer-events:none;width:80vmin;max-width:800px;min-width:200px;opacity:.2}
+    .octopus-bg img{width:100%;height:auto;display:block}
+
+    /* 主页链接 */
+    .home-link{display:flex;align-items:center;justify-content:center;gap:8px;margin-top:24px;padding:10px 20px;color:var(--text-muted);text-decoration:none;font-size:.82rem;border-radius:12px;transition:all .3s;border:1px solid transparent;align-self:center}
+    .home-link:hover{color:var(--accent);border-color:rgba(139,92,246,.2);background:rgba(139,92,246,.05)}
+    .home-link-icon{display:flex;opacity:.6;transition:opacity .3s}
+    .home-link:hover .home-link-icon{opacity:1}
+
+    @media(max-width:600px){
+      .container{padding:10px 14px}header{padding:16px 0 10px}.logo{font-size:1.6rem}
+      .choice-buttons{grid-template-columns:1fr;gap:12px}.choice-btn{flex-direction:row;padding:20px}.choice-btn .text{text-align:left}
+      .code-digit,.code-input{width:52px;height:68px;font-size:1.8rem}
+      .code-box{gap:8px;padding:16px 20px}.code-inputs{gap:8px}.message{max-width:90%}.messages{padding:14px}
+      .code-textarea{min-height:150px}
+    }
+    @media(min-width:768px){.message{max-width:70%}}
+  </style>
+</head>
+<body>
+  <div class="octopus-bg"><picture><source srcset="/img/oct.webp" type="image/webp"><img src="/img/oct-optimized.png" alt="" loading="lazy"></picture></div>
+  <div class="bg-animation"><div class="bg-orb"></div><div class="bg-orb"></div><div class="bg-orb"></div></div>
+
+  <div class="container">
+    <header>
+      <div class="logo">Octopus Light Share</div>
+      <p class="tagline">章鱼快传 —— 轻量、易用的跨设备快传</p>
+    </header>
+
+    <div id="homePage" class="page active">
+      <div class="choice-buttons">
+        <button class="choice-btn send" onclick="startSend()">
+          <div class="icon">📤</div>
+          <div class="text"><h3>发送内容</h3><p>生成动态码，等待对方连接</p></div>
+        </button>
+        <button class="choice-btn receive" onclick="showReceive()">
+          <div class="icon">📥</div>
+          <div class="text"><h3>接收内容</h3><p>输入对方的动态码进行连接</p></div>
+        </button>
+      </div>
+      <!-- 主页入口 -->
+      <a href="https://xiaozhangyu.fun" target="_blank" class="home-link">
+        <span class="home-link-icon">
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M3 9l9-7 9 7v11a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/><polyline points="9 22 9 12 15 12 15 22"/></svg>
+        </span>
+        探索更多有趣的应用？来主页看看吧 →
+      </a>
+    </div>
+
+    <div id="waitingPage" class="page">
+      <button class="back-btn" onclick="goHome()">← 返回</button>
+      <div class="code-display">
+        <p style="color:var(--text-muted);margin-bottom:8px">请将动态码分享给接收方</p>
+        <div class="code-box" id="codeBox"></div>
+        <div class="timer"><span class="timer-dot"></span><span id="timerText">有效期 5:00</span></div>
+        <div class="status-text" id="waitingStatus">等待对方连接...</div>
+      </div>
+    </div>
+
+    <div id="receivePage" class="page">
+      <button class="back-btn" onclick="goHome()">← 返回</button>
+      <div class="code-input-container">
+        <p style="color:var(--text-muted)">输入发送方的动态码</p>
+        <div class="code-inputs">
+          <input type="text" class="code-input" maxlength="1" inputmode="numeric" pattern="[0-9]*">
+          <input type="text" class="code-input" maxlength="1" inputmode="numeric" pattern="[0-9]*">
+          <input type="text" class="code-input" maxlength="1" inputmode="numeric" pattern="[0-9]*">
+          <input type="text" class="code-input" maxlength="1" inputmode="numeric" pattern="[0-9]*">
+        </div>
+        <button class="join-btn" id="joinBtn" onclick="joinRoom()" disabled>连接</button>
+      </div>
+    </div>
+
+    <div id="chatPage" class="page">
+      <div class="chat-container" id="chatContainer">
+        <!-- 拖拽上传遮罩 -->
+        <div class="drop-overlay" id="dropOverlay">
+          <span class="drop-overlay-icon">📂</span>
+          <span class="drop-overlay-text">松开以发送文件</span>
+          <span class="drop-overlay-hint">限制 5MB 以内</span>
+        </div>
+        <div class="chat-header">
+          <div class="connection-status">
+            <span class="status-dot"></span><span>已连接</span>
+            <span style="color:var(--text-muted);font-size:.8rem" id="roomCode"></span>
+          </div>
+          <button class="disconnect-btn" onclick="disconnect()">断开连接</button>
+        </div>
+        <div class="messages" id="messages">
+          <div class="empty-state"><div class="empty-icon">💬</div><p>发送文字或文件开始传输</p></div>
+        </div>
+        <div class="input-area">
+          <!-- 代码编辑器面板 -->
+          <div class="code-editor-panel" id="codeEditorPanel">
+            <div class="editor-toolbar">
+              <div class="editor-toolbar-left">
+                <label>语言</label>
+                <select class="lang-select" id="langSelect">
+                  <option value="auto">自动识别</option>
+                  <option value="javascript">JavaScript</option>
+                  <option value="typescript">TypeScript</option>
+                  <option value="python">Python</option>
+                  <option value="java">Java</option>
+                  <option value="c">C</option>
+                  <option value="cpp">C++</option>
+                  <option value="csharp">C#</option>
+                  <option value="go">Go</option>
+                  <option value="rust">Rust</option>
+                  <option value="ruby">Ruby</option>
+                  <option value="php">PHP</option>
+                  <option value="swift">Swift</option>
+                  <option value="kotlin">Kotlin</option>
+                  <option value="html">HTML</option>
+                  <option value="css">CSS</option>
+                  <option value="sql">SQL</option>
+                  <option value="bash">Bash</option>
+                  <option value="json">JSON</option>
+                  <option value="yaml">YAML</option>
+                  <option value="xml">XML</option>
+                  <option value="markdown">Markdown</option>
+                  <option value="dockerfile">Dockerfile</option>
+                  <option value="nginx">Nginx</option>
+                  <option value="lua">Lua</option>
+                </select>
+                <span class="detected-lang" id="detectedLang" style="display:none"></span>
+              </div>
+              <button class="editor-close" onclick="toggleCodeMode()" title="关闭编辑器">✕</button>
+            </div>
+            <textarea class="code-textarea" id="codeTextarea" placeholder="在此粘贴或输入代码..." spellcheck="false"></textarea>
+            <div class="editor-preview" id="editorPreview"><pre><code id="previewCode"></code></pre></div>
+            <div class="editor-footer">
+              <button class="preview-toggle" id="previewToggle" onclick="togglePreview()">
+                <span>预览</span>
+              </button>
+              <button class="editor-send-btn" onclick="sendCode()">发送代码</button>
+            </div>
+          </div>
+          <!-- 普通输入行 -->
+          <div class="input-row">
+            <textarea class="text-input" id="textInput" placeholder="输入文字，Shift+Enter 换行..." rows="1"></textarea>
+            <div class="action-buttons">
+              <button class="action-btn code-mode-btn" id="codeModeBtn" onclick="toggleCodeMode()" title="代码编辑模式">&lt;/&gt;</button>
+              <button class="action-btn file-btn" onclick="selectFile()" title="发送文件">📎</button>
+              <button class="action-btn send-btn" onclick="sendText()" title="发送">➤</button>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <div class="toast" id="toast"></div>
+  <div class="upload-progress" id="uploadProgress"><span>上传中</span><div class="progress-bar"><div class="progress-fill" id="progressFill" style="width:0%"></div></div></div>
+  <input type="file" id="fileInput" onchange="uploadFile()">
+
+  <script>
+    const socket = io();
+    let currentCode = '', timerInterval = null, role = '';
+    let codeMode = false, previewActive = false;
+    let maxFileSize = 5 * 1024 * 1024; // 默认值，会从服务端获取
+
+    // 从服务端获取配置
+    fetch('/api/config').then(r=>r.json()).then(cfg=>{
+      maxFileSize = cfg.maxFileSize || maxFileSize;
+      // 更新拖拽提示
+      const hint = document.querySelector('.drop-overlay-hint');
+      if(hint) hint.textContent = '限制 ' + formatSize(maxFileSize) + ' 以内';
+    }).catch(()=>{});
+
+    function showPage(id){document.querySelectorAll('.page').forEach(p=>p.classList.remove('active'));document.getElementById(id).classList.add('active')}
+    function goHome(){socket.emit('leave-room');clearInterval(timerInterval);currentCode='';role='';if(codeMode)toggleCodeMode();showPage('homePage')}
+    function startSend(){role='sender';socket.emit('create-room')}
+
+    socket.on('room-created',d=>{
+      currentCode=d.code;showPage('waitingPage');
+      document.getElementById('codeBox').innerHTML=currentCode.split('').map(c=>`<div class="code-digit">${c}</div>`).join('');
+      let r=d.expiresIn;updateTimer(r);timerInterval=setInterval(()=>{r--;updateTimer(r);if(r<=0)clearInterval(timerInterval)},1000);
+    });
+    function updateTimer(s){const m=Math.floor(s/60),sec=s%60;document.getElementById('timerText').textContent=`有效期 ${m}:${sec.toString().padStart(2,'0')}`}
+    socket.on('room-expired',()=>{showToast('动态码已过期','error');goHome()});
+    socket.on('peer-connected',()=>{clearInterval(timerInterval);document.getElementById('roomCode').textContent=`#${currentCode}`;showPage('chatPage');clearMessages();showToast('对方已连接','success')});
+
+    function showReceive(){role='receiver';showPage('receivePage');setupCodeInputs()}
+    function setupCodeInputs(){
+      const inputs=document.querySelectorAll('.code-input');
+      inputs.forEach((inp,i)=>{inp.value='';const n=inp.cloneNode(true);inp.parentNode.replaceChild(n,inp)});
+      const fresh=document.querySelectorAll('.code-input');
+      fresh.forEach((inp,i)=>{
+        inp.addEventListener('input',e=>{const v=e.target.value.replace(/[^0-9]/g,'');e.target.value=v;if(v&&i<3)fresh[i+1].focus();checkCodeComplete()});
+        inp.addEventListener('keydown',e=>{if(e.key==='Backspace'&&!e.target.value&&i>0)fresh[i-1].focus();if(e.key==='Enter')joinRoom()});
+        inp.addEventListener('paste',e=>{e.preventDefault();const p=(e.clipboardData||window.clipboardData).getData('text').replace(/[^0-9]/g,'').slice(0,4);p.split('').forEach((d,idx)=>{if(fresh[idx])fresh[idx].value=d});checkCodeComplete();if(p.length===4)fresh[3].focus()});
+      });fresh[0].focus();
+    }
+    function checkCodeComplete(){const c=Array.from(document.querySelectorAll('.code-input')).map(i=>i.value).join('');document.getElementById('joinBtn').disabled=c.length!==4}
+    function joinRoom(){const c=Array.from(document.querySelectorAll('.code-input')).map(i=>i.value).join('');if(c.length===4){currentCode=c;socket.emit('join-room',c)}}
+    socket.on('join-error',m=>showToast(m,'error'));
+    socket.on('joined-room',d=>{document.getElementById('roomCode').textContent=`#${d.code}`;showPage('chatPage');clearMessages();showToast('连接成功','success')});
+
+    // ===== 聊天 =====
+    function clearMessages(){document.getElementById('messages').innerHTML='<div class="empty-state"><div class="empty-icon">💬</div><p>发送文字或文件开始传输</p></div>'}
+
+    // 检测是否代码
+    function looksLikeCode(text){
+      if(!text)return false;
+      const lines=text.split('\n');
+      if(lines.length<2)return false;
+      let indented=0,codeChars=false;
+      for(const l of lines){if(/^[ \t]{2,}/.test(l))indented++;if(/[{};=>\[\]()]/.test(l))codeChars=true}
+      return(indented>=2)||(codeChars&&indented>=1);
+    }
+
+    // 高亮代码 - 自动识别或指定语言
+    function highlightCode(code, lang){
+      if(lang && lang !== 'auto'){
+        try{return hljs.highlight(code,{language:lang})}catch(e){}
+      }
+      return hljs.highlightAuto(code);
+    }
+
+    function addMessage(content, type, isSent, isFile=false, fileData=null, forceLang=null){
+      const msgs=document.getElementById('messages');
+      const empty=msgs.querySelector('.empty-state');if(empty)empty.remove();
+
+      const wrapper=document.createElement('div');
+      wrapper.className=`message-wrapper ${isSent?'sent':'received'}`;
+
+      if(isFile&&fileData){
+        wrapper.innerHTML=`
+          <div class="message file-msg">
+            <div class="file-icon-wrap">📄</div>
+            <div class="file-info">
+              <div class="file-name">${escapeHtml(fileData.name)}</div>
+              <div class="file-size">${formatSize(fileData.size)}</div>
+            </div>
+            ${!isSent?`<button class="download-btn" onclick="downloadFile('${fileData.id}','${escapeAttr(fileData.name)}')">下载</button>`:'<span style="font-size:.8rem;color:rgba(255,255,255,.5)">已发送</span>'}
+          </div>`;
+      } else {
+        const isCode = forceLang || looksLikeCode(content);
+        if(isCode){
+          const lang = typeof forceLang === 'string' ? forceLang : null;
+          const result = highlightCode(content, lang);
+          const detectedLang = result.language || 'text';
+          const displayLang = lang && lang !== 'auto' ? lang : detectedLang;
+          wrapper.innerHTML=`
+            <div class="message msg-code-block" data-raw-text="${escapeAttrFull(content)}">
+              <div class="msg-code-header">
+                <span class="msg-code-lang">${displayLang}</span>
+                <button class="copy-btn msg-copy-btn" onclick="copyMsg(this)" title="复制代码">📋 复制</button>
+              </div>
+              <pre><code class="hljs">${result.value}</code></pre>
+            </div>`;
+        } else {
+          wrapper.innerHTML=`
+            <div class="message" data-raw-text="${escapeAttrFull(content)}">
+              <div class="message-content">${escapeHtml(content)}</div>
+              <div class="text-msg-footer"><button class="copy-btn" onclick="copyMsg(this)" title="复制">📋 复制</button></div>
+            </div>`;
+        }
+      }
+      msgs.appendChild(wrapper);
+      msgs.scrollTop=msgs.scrollHeight;
+    }
+
+    function copyMsg(btn){
+      const msg=btn.closest('.message');
+      const raw=msg.dataset.rawText;if(!raw)return;
+      navigator.clipboard.writeText(raw).then(()=>{
+        btn.innerHTML='✓ 已复制';btn.classList.add('copied');
+        setTimeout(()=>{btn.innerHTML='📋 复制';btn.classList.remove('copied')},2000);
+      }).catch(()=>{
+        const ta=document.createElement('textarea');ta.value=raw;ta.style.cssText='position:fixed;left:-9999px';
+        document.body.appendChild(ta);ta.select();document.execCommand('copy');document.body.removeChild(ta);
+        btn.innerHTML='✓ 已复制';btn.classList.add('copied');
+        setTimeout(()=>{btn.innerHTML='📋 复制';btn.classList.remove('copied')},2000);
+      });
+    }
+
+    function sendText(){
+      const input=document.getElementById('textInput');
+      const text=input.value.replace(/^\n+|\n+$/g,'');
+      if(!text)return;
+      const isCode=looksLikeCode(text);
+      socket.emit('send-text',{text,lang:isCode?null:null});
+      addMessage(text,'text',true);
+      input.value='';autoResize(input);
+    }
+
+    // ===== 代码编辑模式 =====
+    function toggleCodeMode(){
+      codeMode=!codeMode;
+      const panel=document.getElementById('codeEditorPanel');
+      const btn=document.getElementById('codeModeBtn');
+      if(codeMode){
+        panel.classList.add('active');
+        btn.classList.add('active');
+        document.getElementById('codeTextarea').focus();
+        updatePreview();
+      }else{
+        panel.classList.remove('active');
+        btn.classList.remove('active');
+        previewActive=false;
+        document.getElementById('editorPreview').classList.remove('active');
+        document.getElementById('previewToggle').classList.remove('active');
+      }
+    }
+
+    function togglePreview(){
+      previewActive=!previewActive;
+      const preview=document.getElementById('editorPreview');
+      const btn=document.getElementById('previewToggle');
+      if(previewActive){preview.classList.add('active');btn.classList.add('active');updatePreview()}
+      else{preview.classList.remove('active');btn.classList.remove('active')}
+    }
+
+    function updatePreview(){
+      if(!previewActive)return;
+      const code=document.getElementById('codeTextarea').value;
+      const lang=document.getElementById('langSelect').value;
+      const el=document.getElementById('previewCode');
+      if(!code){el.textContent='';return}
+      const result=highlightCode(code,lang);
+      el.innerHTML=result.value;
+      // 显示检测到的语言
+      const det=document.getElementById('detectedLang');
+      if(lang==='auto'&&result.language){det.textContent=`检测: ${result.language}`;det.style.display=''}
+      else{det.style.display='none'}
+    }
+
+    // 代码编辑器输入框事件
+    const codeTA=document.getElementById('codeTextarea');
+    codeTA.addEventListener('input',()=>updatePreview());
+    // Tab键插入制表符
+    codeTA.addEventListener('keydown',e=>{
+      if(e.key==='Tab'){
+        e.preventDefault();
+        const start=codeTA.selectionStart,end=codeTA.selectionEnd;
+        codeTA.value=codeTA.value.substring(0,start)+'    '+codeTA.value.substring(end);
+        codeTA.selectionStart=codeTA.selectionEnd=start+4;
+        updatePreview();
+      }
+    });
+    document.getElementById('langSelect').addEventListener('change',()=>updatePreview());
+
+    function sendCode(){
+      const code=document.getElementById('codeTextarea').value.replace(/^\n+|\n+$/g,'');
+      if(!code)return;
+      const lang=document.getElementById('langSelect').value;
+      const sendLang = lang === 'auto' ? null : lang;
+      socket.emit('send-text',{text:code,lang:sendLang,isCode:true});
+      addMessage(code,'text',true,false,null,sendLang||true);
+      document.getElementById('codeTextarea').value='';
+      updatePreview();
+      showToast('代码已发送','success');
+    }
+
+    // 输入框
+    const textInput=document.getElementById('textInput');
+    textInput.addEventListener('input',()=>autoResize(textInput));
+    textInput.addEventListener('keydown',e=>{if(e.key==='Enter'&&!e.shiftKey){e.preventDefault();sendText()}});
+    function autoResize(el){el.style.height='auto';el.style.height=Math.min(el.scrollHeight,160)+'px'}
+
+    socket.on('receive-text',data=>{
+      addMessage(data.text,'text',false,false,null,data.lang||(data.isCode?true:null));
+    });
+
+    // 文件
+    function selectFile(){document.getElementById('fileInput').click()}
+    function uploadFile(){
+      const input=document.getElementById('fileInput');const file=input.files[0];if(!file)return;
+      doUpload(file);input.value='';
+    }
+    function doUpload(file){
+      if(file.size>maxFileSize){showToast('文件大小不能超过 '+formatSize(maxFileSize),'error');return}
+      const fd=new FormData();fd.append('file',file);fd.append('code',currentCode);
+      const prog=document.getElementById('uploadProgress'),fill=document.getElementById('progressFill');
+      prog.classList.add('show');
+      const xhr=new XMLHttpRequest();xhr.open('POST','/upload');
+      xhr.upload.onprogress=e=>{if(e.lengthComputable)fill.style.width=(e.loaded/e.total*100)+'%'};
+      xhr.onload=()=>{prog.classList.remove('show');fill.style.width='0%';if(xhr.status===200){const r=JSON.parse(xhr.responseText);socket.emit('file-uploaded',r);addMessage('','file',true,true,r);showToast('文件已发送','success')}else showToast('上传失败','error')};
+      xhr.onerror=()=>{prog.classList.remove('show');showToast('上传失败','error')};
+      xhr.send(fd);
+    }
+    socket.on('new-file',d=>addMessage('','file',false,true,d));
+    function downloadFile(id,name){const a=document.createElement('a');a.href=`/download/${currentCode}/${id}`;a.download=name;a.click()}
+
+    // ===== 拖拽上传 =====
+    (function initDragDrop(){
+      const container=document.getElementById('chatContainer');
+      const overlay=document.getElementById('dropOverlay');
+      let dragCounter=0;
+      container.addEventListener('dragenter',e=>{e.preventDefault();dragCounter++;overlay.classList.add('active')});
+      container.addEventListener('dragleave',e=>{e.preventDefault();dragCounter--;if(dragCounter<=0){dragCounter=0;overlay.classList.remove('active')}});
+      container.addEventListener('dragover',e=>{e.preventDefault();e.dataTransfer.dropEffect='copy'});
+      container.addEventListener('drop',e=>{
+        e.preventDefault();dragCounter=0;overlay.classList.remove('active');
+        const files=e.dataTransfer.files;
+        if(files.length>0)doUpload(files[0]);
+      });
+    })();
+
+    function disconnect(){socket.emit('leave-room');goHome()}
+    socket.on('peer-disconnected',()=>{showToast('对方已断开连接','error');goHome()});
+
+    function showToast(msg,type=''){const t=document.getElementById('toast');t.textContent=msg;t.className='toast '+type;requestAnimationFrame(()=>t.classList.add('show'));setTimeout(()=>t.classList.remove('show'),3000)}
+    function formatSize(b){if(b<1024)return b+' B';if(b<1048576)return(b/1024).toFixed(1)+' KB';return(b/1048576).toFixed(2)+' MB'}
+    function escapeHtml(s){const d=document.createElement('div');d.textContent=s;return d.innerHTML}
+    function escapeAttr(s){return s.replace(/'/g,"\\'").replace(/"/g,'&quot;')}
+    function escapeAttrFull(s){return s.replace(/&/g,'&amp;').replace(/"/g,'&quot;').replace(/</g,'&lt;').replace(/>/g,'&gt;')}
+  </script>
+</body>
+</html>
