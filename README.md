@@ -24,8 +24,8 @@
 ### 安装
 
 ```bash
-git clone https://github.com/your-username/octopus-light-share.git
-cd octopus-light-share
+git clone https://github.com/xiaozhangyu250/Octopus-Light-Share.git
+cd Octopus-Light-Share
 npm install
 ```
 
